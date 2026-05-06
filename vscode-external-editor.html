@@ -1,0 +1,151 @@
+<script type="text/javascript">
+(function() {
+    const PLUGIN_ID = "vscode-external-editor";
+    const ROW_ID = "vscode-external-editor-row";
+
+    RED.plugins.registerPlugin(PLUGIN_ID, {
+        type: "node-red-vscode-external-editor",
+        onadd: function() {
+            RED.events.on("editor:open", scheduleAttach);
+            RED.events.on("editor:change", scheduleAttach);
+            RED.events.on("editor:close", removeButtonRow);
+        },
+        onremove: function() {
+            RED.events.off("editor:open", scheduleAttach);
+            RED.events.off("editor:change", scheduleAttach);
+            RED.events.off("editor:close", removeButtonRow);
+            removeButtonRow();
+        }
+    });
+
+    function scheduleAttach() {
+        let attempts = 0;
+
+        const tryAttach = function() {
+            attempts += 1;
+            const attached = attachButtonRow();
+            if (!attached && attempts < 10) {
+                setTimeout(tryAttach, 60);
+            }
+        };
+
+        setTimeout(tryAttach, 0);
+    }
+
+    function attachButtonRow() {
+        const editingNode = getEditingNode();
+        if (!editingNode || !isSupportedType(editingNode.type)) {
+            removeButtonRow();
+            return true;
+        }
+
+        const form = $("#dialog-form");
+        if (!form.length) {
+            return false;
+        }
+
+        if (form.find(`#${ROW_ID}`).length) {
+            return true;
+        }
+
+        const row = $('<div class="form-row" id="' + ROW_ID + '"></div>');
+        const label = $('<label><i class="fa fa-external-link"></i> Externer Editor</label>');
+        const container = $('<div style="display:inline-block;width:calc(100% - 105px);"></div>');
+
+        const button = $('<a href="#" class="red-ui-button red-ui-button-small" style="margin-right:8px;">In VS Code öffnen</a>');
+        const hint = $('<span style="font-size:12px;color:var(--red-ui-secondary-text-color);">Datei wird mit Node synchronisiert</span>');
+
+        button.on("click", function(event) {
+            event.preventDefault();
+            openCurrentNodeInVSCode(button);
+        });
+
+        container.append(button).append(hint);
+        row.append(label).append(container);
+
+        const firstEditorRow = form.find(".node-text-editor-row").first();
+        if (firstEditorRow.length) {
+            row.insertBefore(firstEditorRow);
+        } else {
+            form.prepend(row);
+        }
+
+        return true;
+    }
+
+    function removeButtonRow() {
+        $("#" + ROW_ID).remove();
+    }
+
+    function openCurrentNodeInVSCode(button) {
+        const editingNode = getEditingNode();
+        if (!editingNode || !isSupportedType(editingNode.type)) {
+            RED.notify("Kein unterstützter Node aktiv", { type: "warning", timeout: 3000 });
+            return;
+        }
+
+        const content = getCurrentContent(editingNode);
+
+        const payload = {
+            nodeId: editingNode.id,
+            nodeType: editingNode.type,
+            nodeName: editingNode.name || "",
+            content
+        };
+
+        button.addClass("disabled");
+
+        $.ajax({
+            url: "vscode-external-editor/open",
+            method: "POST",
+            contentType: "application/json",
+            dataType: "json",
+            data: JSON.stringify(payload)
+        }).done(function(result) {
+            const filePath = result && result.filePath ? result.filePath : "Datei";
+            RED.notify("In VS Code geöffnet: " + filePath, { type: "success", timeout: 5000 });
+        }).fail(function(xhr) {
+            let message = "Öffnen in VS Code fehlgeschlagen";
+            if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
+                message = xhr.responseJSON.message;
+            }
+            RED.notify(message, { type: "error", timeout: 8000 });
+        }).always(function() {
+            button.removeClass("disabled");
+        });
+    }
+
+    function getEditingNode() {
+        if (!RED.editor || typeof RED.editor.getEditStack !== "function") {
+            return null;
+        }
+        const stack = RED.editor.getEditStack() || [];
+        if (!stack.length) {
+            return null;
+        }
+        return stack[stack.length - 1] || null;
+    }
+
+    function isSupportedType(type) {
+        return type === "function" || type === "template";
+    }
+
+    function getCurrentContent(node) {
+        if (node.type === "function") {
+            if (node.editor && typeof node.editor.getValue === "function") {
+                return node.editor.getValue();
+            }
+            return $("#node-input-func").val() || node.func || "";
+        }
+
+        if (node.type === "template") {
+            if (node.editor && typeof node.editor.getValue === "function") {
+                return node.editor.getValue();
+            }
+            return $("#node-input-template").val() || node.template || "";
+        }
+
+        return "";
+    }
+})();
+</script>

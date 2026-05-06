@@ -1,0 +1,21 @@
+{
+  "name": "node-red-plugin-vscode-external-editor",
+  "version": "0.1.0",
+  "description": "Node-RED plugin to edit function/template node source in VS Code with file sync back to flows",
+  "main": "vscode-external-editor.js",
+  "license": "MIT",
+  "keywords": [
+    "node-red",
+    "node-red-plugin",
+    "vscode",
+    "external-editor"
+  ],
+  "node-red": {
+    "plugins": {
+      "vscode-external-editor": "vscode-external-editor.js"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
